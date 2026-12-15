@@ -1,0 +1,6 @@
+{
+  "name": "Orbital Terminal — Cadastro de Conta",
+  "description": "Interface minimalista em modo escuro para criação de conta com nome de usuário, CPF, senha de 8 dígitos e PIN de 4 dígitos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
