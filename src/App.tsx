@@ -257,16 +257,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {savedAccounts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setStage('confirmed')}
-                    className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[4px] border border-[#27272B] bg-[#0D0D10] px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#D1D1D6] transition-colors hover:border-white hover:text-white whitespace-nowrap"
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    <span>Salvas ({savedAccounts.length})</span>
-                  </button>
-                )}
               </header>
 
               {/* Seletor Criar Conta / Já tenho conta */}
