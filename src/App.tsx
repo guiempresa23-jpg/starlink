@@ -73,8 +73,9 @@ export default function App() {
 
   const [savedAccounts, setSavedAccounts] = useState<AccountRecord[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
+  const [authMode, setAuthMode] = useState<'register' | 'login' | 'reset'>('register');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const cpfInputRef = useRef<HTMLInputElement | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,6 +140,44 @@ export default function App() {
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     setLoginError(null);
+    setResetSuccess(null);
+
+    if (authMode === 'reset') {
+      const cleanCpf = sanitizeDigits(cpf, 11);
+      const nextErrors: FormErrors = {};
+      if (cleanCpf.length !== 11) {
+        nextErrors.cpf = 'Informe um CPF válido com 11 dígitos.';
+      }
+      if (pin.length !== 4) {
+        nextErrors.pin = 'Informe o PIN de 4 dígitos.';
+      }
+      if (password.length !== 8) {
+        nextErrors.password = 'Informe a nova senha de 8 dígitos.';
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        return;
+      }
+
+      const matched = savedAccounts.find(
+        (acc) => sanitizeDigits(acc.cpf, 11) === cleanCpf && acc.pin === pin
+      );
+
+      if (!matched) {
+        setLoginError('CPF ou PIN de 4 dígitos incorretos.');
+        return;
+      }
+
+      const updatedAccounts = savedAccounts.map((acc) =>
+        acc.id === matched.id ? { ...acc, password } : acc
+      );
+      persistAccounts(updatedAccounts, matched.id);
+      setPassword('');
+      setPin('');
+      setResetSuccess('Senha alterada com sucesso! Agora você pode entrar.');
+      setAuthMode('login');
+      return;
+    }
 
     if (authMode === 'login') {
       const cleanCpf = sanitizeDigits(cpf, 11);
@@ -248,12 +287,18 @@ export default function App() {
               <header className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <h1 className="text-base font-semibold uppercase tracking-[0.14em] text-white">
-                    {authMode === 'login' ? 'Entrar na conta' : 'Criar conta'}
+                    {authMode === 'login'
+                      ? 'Entrar na conta'
+                      : authMode === 'reset'
+                        ? 'Trocar senha'
+                        : 'Criar conta'}
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
                     {authMode === 'login'
                       ? 'Informe seu CPF e senha de 8 dígitos.'
-                      : 'Insira suas credenciais para autenticação na rede.'}
+                      : authMode === 'reset'
+                        ? 'Confirme seu CPF e PIN de 4 dígitos para definir uma nova senha.'
+                        : 'Insira suas credenciais para autenticação na rede.'}
                   </p>
                 </div>
 
@@ -267,6 +312,7 @@ export default function App() {
                     setAuthMode('register');
                     setErrors({});
                     setLoginError(null);
+                    setResetSuccess(null);
                   }}
                   className={`min-h-[36px] rounded-[3px] text-[11px] font-bold uppercase tracking-[0.12em] transition-colors ${
                     authMode === 'register'
@@ -282,9 +328,10 @@ export default function App() {
                     setAuthMode('login');
                     setErrors({});
                     setLoginError(null);
+                    setResetSuccess(null);
                   }}
                   className={`min-h-[36px] rounded-[3px] text-[11px] font-bold uppercase tracking-[0.12em] transition-colors ${
-                    authMode === 'login'
+                    authMode === 'login' || authMode === 'reset'
                       ? 'bg-white text-black'
                       : 'text-[#8E8E93] hover:text-white'
                   }`}
@@ -404,8 +451,8 @@ export default function App() {
                 error={errors.password}
               />
 
-              {/* Pin de 4 dígitos (apenas no cadastro) */}
-              {authMode === 'register' && (
+              {/* Pin de 4 dígitos (cadastro e troca de senha) */}
+              {(authMode === 'register' || authMode === 'reset') && (
                 <PinInput
                   firstInputRef={firstPinInputRef}
                   value={pin}
@@ -428,13 +475,54 @@ export default function App() {
                 </p>
               )}
 
-              <div className="pt-3">
+              {resetSuccess && (
+                <p role="status" className="text-xs text-emerald-400">
+                  {resetSuccess}
+                </p>
+              )}
+
+              <div className="pt-3 space-y-3">
                 <button
                   type="submit"
                   className="h-[56px] w-full rounded-[4px] bg-white px-6 text-xs font-bold uppercase tracking-[0.16em] text-black transition-all duration-150 hover:bg-[#E5E5EA] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
                 >
-                  {authMode === 'login' ? 'Entrar' : 'Criar conta'}
+                  {authMode === 'login'
+                    ? 'Entrar'
+                    : authMode === 'reset'
+                      ? 'Alterar senha'
+                      : 'Criar conta'}
                 </button>
+
+                {authMode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('reset');
+                      setErrors({});
+                      setLoginError(null);
+                      setResetSuccess(null);
+                      setPassword('');
+                    }}
+                    className="w-full py-2 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93] transition-colors hover:text-white"
+                  >
+                    Esqueci minha senha · Trocar com PIN
+                  </button>
+                )}
+
+                {authMode === 'reset' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setErrors({});
+                      setLoginError(null);
+                      setResetSuccess(null);
+                    }}
+                    className="w-full py-2 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93] transition-colors hover:text-white"
+                  >
+                    Voltar para o login
+                  </button>
+                )}
               </div>
             </motion.form>
           )}
