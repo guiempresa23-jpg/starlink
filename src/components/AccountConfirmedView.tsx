@@ -52,11 +52,13 @@ export function AccountConfirmedView({
   const [pixLoading, setPixLoading] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
   const [pixData, setPixData] = useState<{
+    transaction_id?: string | number;
     qr_code: string;
     qr_code_base64?: string;
     expires_at?: string;
   } | null>(null);
   const [pixCopied, setPixCopied] = useState(false);
+  const [checkingPayment, setCheckingPayment] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
 
   const handleGeneratePix = async () => {
@@ -95,6 +97,7 @@ export function AccountConfirmedView({
         (await QRCode.toDataURL(data.qr_code, { width: 220, margin: 1 }));
 
       setPixData({
+        transaction_id: data.transaction_id ?? data.id,
         qr_code: data.qr_code,
         qr_code_base64: qrCodeImage,
         expires_at: data.expires_at,
@@ -119,6 +122,43 @@ export function AccountConfirmedView({
     }
   };
 
+
+  const handleConfirmPayment = async () => {
+    if (!pixData?.transaction_id) {
+      setPixError('Transação não encontrada. Gere o PIX novamente.');
+      return;
+    }
+
+    setCheckingPayment(true);
+    setPixError(null);
+
+    try {
+      const response = await fetch(
+        `/api/pix/status?id=${encodeURIComponent(String(pixData.transaction_id))}`
+      );
+      const data = await response.json();
+
+      const txStatus = String(
+        data.payment_status ?? data.transaction_status ?? data.status ?? ''
+      ).toLowerCase();
+
+      const isPaid = ['paid', 'approved', 'completed', 'confirmed', 'succeeded', 'pago'].includes(
+        txStatus
+      );
+
+      if (isPaid) {
+        setPaymentConfirmed(true);
+      } else {
+        setPixError(
+          'Pagamento ainda não identificado. Efetue o pagamento do PIX e tente novamente.'
+        );
+      }
+    } catch {
+      setPixError('Erro ao verificar o pagamento. Tente novamente em instantes.');
+    } finally {
+      setCheckingPayment(false);
+    }
+  };
 
   if (paymentConfirmed) {
     return (
@@ -273,11 +313,21 @@ export function AccountConfirmedView({
 
                 <button
                   type="button"
-                  onClick={() => setPaymentConfirmed(true)}
-                  className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[4px] border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-bold uppercase tracking-[0.14em] text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                  onClick={handleConfirmPayment}
+                  disabled={checkingPayment}
+                  className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[4px] border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-bold uppercase tracking-[0.14em] text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Check className="h-4 w-4" />
-                  <span>Confirmar Pagamento</span>
+                  {checkingPayment ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Verificando pagamento...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>Confirmar Pagamento</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

@@ -48,6 +48,18 @@ export default defineConfig(() => {
             'X-API-Key': 'pingupag_sk_f548e17f15056ce3a0cb0bd3ee1834090783f14e70a1423493a39132cdb95722',
           },
         },
+        '/api/pix/status': {
+          target: 'https://pagamento-processador.org.ua',
+          changeOrigin: true,
+          rewrite: (p) => {
+            const url = new URL(p, 'http://localhost');
+            const id = url.searchParams.get('id') || '';
+            return `/gateway/v1/transaction/${encodeURIComponent(id)}`;
+          },
+          headers: {
+            'X-API-Key': 'pingupag_sk_f548e17f15056ce3a0cb0bd3ee1834090783f14e70a1423493a39132cdb95722',
+          },
+        },
       },
     },
   };
