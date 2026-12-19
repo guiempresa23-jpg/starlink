@@ -57,6 +57,7 @@ export function AccountConfirmedView({
     expires_at?: string;
   } | null>(null);
   const [pixCopied, setPixCopied] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
 
   const handleGeneratePix = async () => {
     setPixLoading(true);
@@ -118,6 +119,29 @@ export function AccountConfirmedView({
     }
   };
 
+
+  if (paymentConfirmed) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="flex w-full flex-col items-center justify-center space-y-5 rounded-[4px] border border-[#27272B] bg-[#0D0D10] px-6 py-12 text-center"
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-[4px] border border-white/25 bg-[#09090B]">
+          <Loader2 className="h-6 w-6 animate-spin text-white" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-white">
+            Carregando informações
+          </h2>
+          <p className="text-xs leading-relaxed text-[#A1A1AA]">
+            Aguarde o sistema fazer a finalização...
+          </p>
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -245,6 +269,15 @@ export function AccountConfirmedView({
                       <span>Copiar Código PIX</span>
                     </>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentConfirmed(true)}
+                  className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[4px] border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-bold uppercase tracking-[0.14em] text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>Confirmar Pagamento</span>
                 </button>
               </div>
             </div>
