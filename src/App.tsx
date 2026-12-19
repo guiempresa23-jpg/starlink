@@ -1,0 +1,392 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Users } from 'lucide-react';
+import { Password8Input } from './components/Password8Input';
+import { PinInput } from './components/PinInput';
+import { ConnectingScreen } from './components/ConnectingScreen';
+import { AccountConfirmedView, AccountRecord } from './components/AccountConfirmedView';
+import { formatCpf, isValidCpfFormat, sanitizeDigits } from './utils/validation';
+
+type FlowStage = 'form' | 'connecting' | 'confirmed';
+
+interface FormErrors {
+  username?: string;
+  cpf?: string;
+  password?: string;
+  pin?: string;
+}
+
+const ACCOUNTS_STORAGE_KEY = 'orbital_terminal_accounts_v1';
+const LEGACY_STORAGE_KEY = 'orbital_terminal_account_v1';
+const ACTIVE_ID_STORAGE_KEY = 'orbital_terminal_active_account_id_v1';
+
+function createAccountId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `acc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function loadSavedAccounts(): { accounts: AccountRecord[]; activeId: string | null } {
+  try {
+    const rawList = window.localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+    let list: AccountRecord[] = [];
+
+    if (rawList) {
+      const parsed = JSON.parse(rawList) as AccountRecord[];
+      if (Array.isArray(parsed)) {
+        list = parsed.filter(
+          (item) => item?.username && item?.cpf && item?.password && item?.pin,
+        );
+      }
+    } else {
+      const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw) as Omit<AccountRecord, 'id'>;
+        if (legacy?.username && legacy?.cpf && legacy?.password && legacy?.pin) {
+          list = [{ ...legacy, id: createAccountId() }];
+          window.localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(list));
+          window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+        }
+      }
+    }
+
+    const storedActiveId = window.localStorage.getItem(ACTIVE_ID_STORAGE_KEY);
+    const activeExists = storedActiveId && list.some((acc) => acc.id === storedActiveId);
+    const activeId = activeExists ? storedActiveId : (list[0]?.id ?? null);
+    return { accounts: list, activeId };
+  } catch {
+    return { accounts: [], activeId: null };
+  }
+}
+
+export default function App() {
+  const [stage, setStage] = useState<FlowStage>('form');
+  const [username, setUsername] = useState('');
+  const [cpf, setCpf] = useState('');
+  const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPin, setShowPin] = useState(false);
+  const [errors, setErrors] = useState<FormErrors>({});
+
+  const [savedAccounts, setSavedAccounts] = useState<AccountRecord[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+
+  const cpfInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+  const firstPinInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const { accounts, activeId } = loadSavedAccounts();
+    if (accounts.length > 0 && activeId) {
+      setSavedAccounts(accounts);
+      setActiveAccountId(activeId);
+      setStage('confirmed');
+    }
+  }, []);
+
+  const persistAccounts = (nextAccounts: AccountRecord[], nextActiveId: string | null) => {
+    setSavedAccounts(nextAccounts);
+    setActiveAccountId(nextActiveId);
+    try {
+      window.localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(nextAccounts));
+      if (nextActiveId) {
+        window.localStorage.setItem(ACTIVE_ID_STORAGE_KEY, nextActiveId);
+      } else {
+        window.localStorage.removeItem(ACTIVE_ID_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const activeAccount =
+    savedAccounts.find((acc) => acc.id === activeAccountId) ?? savedAccounts[0] ?? null;
+
+  const handleFocusScroll = (element: HTMLElement) => {
+    window.setTimeout(() => {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 180);
+  };
+
+  const validateForm = (): FormErrors => {
+    const nextErrors: FormErrors = {};
+    const trimmedUser = username.trim();
+
+    if (trimmedUser.length < 3) {
+      nextErrors.username = 'Informe um nome de usuário com pelo menos 3 caracteres.';
+    }
+
+    if (!isValidCpfFormat(cpf)) {
+      nextErrors.cpf = 'Informe um CPF válido com 11 dígitos.';
+    }
+
+    if (password.length !== 8) {
+      nextErrors.password = 'A senha deve conter exatamente 8 dígitos numéricos.';
+    }
+
+    if (pin.length !== 4) {
+      nextErrors.pin = 'O PIN deve conter exatamente 4 dígitos numéricos.';
+    }
+
+    return nextErrors;
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const validation = validateForm();
+    if (Object.keys(validation).length > 0) {
+      setErrors(validation);
+      return;
+    }
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    const record: AccountRecord = {
+      id: createAccountId(),
+      username: username.trim(),
+      cpf: formatCpf(cpf),
+      password,
+      pin,
+      createdAt: new Date().toISOString(),
+    };
+
+    const nextAccounts = [record, ...savedAccounts];
+    persistAccounts(nextAccounts, record.id);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setStage('connecting');
+  };
+
+  const handleStartNewRegistration = () => {
+    setUsername('');
+    setCpf('');
+    setPassword('');
+    setPin('');
+    setShowPassword(false);
+    setShowPin(false);
+    setErrors({});
+    setStage('form');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectAccount = (accountId: string) => {
+    persistAccounts(savedAccounts, accountId);
+    setStage('confirmed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteAccount = (accountId: string) => {
+    const nextAccounts = savedAccounts.filter((acc) => acc.id !== accountId);
+    const nextActiveId =
+      activeAccountId === accountId
+        ? (nextAccounts[0]?.id ?? null)
+        : activeAccountId;
+
+    persistAccounts(nextAccounts, nextActiveId);
+
+    if (nextAccounts.length === 0) {
+      handleStartNewRegistration();
+    }
+  };
+
+  return (
+    <div className="flex min-h-[100dvh] w-full flex-col bg-black text-white">
+      <main className="mx-auto my-auto w-full max-w-[440px] px-5 pt-[max(24px,env(safe-area-inset-top))] pb-[max(88px,calc(env(safe-area-inset-bottom)+56px))] sm:px-6 sm:py-12">
+        <AnimatePresence mode="wait">
+          {stage === 'form' && (
+            <motion.form
+              key="registration-form"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              onSubmit={handleSubmit}
+              noValidate
+              className="space-y-5"
+            >
+              <header className="mb-6 flex items-start justify-between gap-3">
+                <div>
+                  <h1 className="text-base font-semibold uppercase tracking-[0.14em] text-white">
+                    Criar conta
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
+                    Insira suas credenciais para autenticação na rede.
+                  </p>
+                </div>
+
+                {savedAccounts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStage('confirmed')}
+                    className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[4px] border border-[#27272B] bg-[#0D0D10] px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#D1D1D6] transition-colors hover:border-white hover:text-white whitespace-nowrap"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Salvas ({savedAccounts.length})</span>
+                  </button>
+                )}
+              </header>
+
+              {/* Nome de usuário */}
+              <div className="scroll-mt-6">
+                <label
+                  htmlFor="nome-usuario"
+                  className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8E8E93]"
+                >
+                  Nome de usuário
+                </label>
+                <input
+                  id="nome-usuario"
+                  type="text"
+                  enterKeyHint="next"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={username}
+                  onFocus={(e) => handleFocusScroll(e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      cpfInputRef.current?.focus();
+                    }
+                  }}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (errors.username) {
+                      setErrors((prev) => ({ ...prev, username: undefined }));
+                    }
+                  }}
+                  placeholder="Digite seu nome de usuário"
+                  className={`h-[56px] w-full rounded-[4px] border bg-[#0D0D10] px-4 text-base text-white placeholder:text-[#48484E] transition-colors duration-150 focus:outline-none ${
+                    errors.username
+                      ? 'border-[#F87171]/80 focus:border-[#F87171]'
+                      : 'border-[#27272B] focus:border-white'
+                  }`}
+                />
+                {errors.username && (
+                  <p role="alert" className="mt-2 text-xs text-[#F87171]">
+                    {errors.username}
+                  </p>
+                )}
+              </div>
+
+              {/* CPF */}
+              <div className="scroll-mt-6">
+                <label
+                  htmlFor="cpf-input"
+                  className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8E8E93]"
+                >
+                  CPF
+                </label>
+                <input
+                  ref={cpfInputRef}
+                  id="cpf-input"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  autoComplete="off"
+                  maxLength={14}
+                  value={cpf}
+                  onFocus={(e) => handleFocusScroll(e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      passwordInputRef.current?.focus();
+                    }
+                  }}
+                  onChange={(e) => {
+                    const formatted = formatCpf(e.target.value);
+                    setCpf(formatted);
+                    if (errors.cpf) {
+                      setErrors((prev) => ({ ...prev, cpf: undefined }));
+                    }
+                    if (sanitizeDigits(e.target.value, 11).length === 11 && sanitizeDigits(cpf, 11).length < 11) {
+                      passwordInputRef.current?.focus();
+                    }
+                  }}
+                  placeholder="000.000.000-00"
+                  className={`h-[56px] w-full rounded-[4px] border bg-[#0D0D10] px-4 font-mono text-base tabular-nums text-white placeholder:text-[#48484E] transition-colors duration-150 focus:outline-none ${
+                    errors.cpf
+                      ? 'border-[#F87171]/80 focus:border-[#F87171]'
+                      : 'border-[#27272B] focus:border-white'
+                  }`}
+                />
+                {errors.cpf && (
+                  <p role="alert" className="mt-2 text-xs text-[#F87171]">
+                    {errors.cpf}
+                  </p>
+                )}
+              </div>
+
+              {/* Senha de 8 dígitos */}
+              <Password8Input
+                inputRef={passwordInputRef}
+                value={password}
+                onChange={(val) => {
+                  setPassword(val);
+                  if (errors.password) {
+                    setErrors((prev) => ({ ...prev, password: undefined }));
+                  }
+                }}
+                onComplete={() => firstPinInputRef.current?.focus()}
+                onFocusScroll={handleFocusScroll}
+                showPassword={showPassword}
+                onToggleShow={() => setShowPassword((prev) => !prev)}
+                error={errors.password}
+              />
+
+              {/* Pin de 4 dígitos */}
+              <PinInput
+                firstInputRef={firstPinInputRef}
+                value={pin}
+                onChange={(val) => {
+                  setPin(val);
+                  if (errors.pin) {
+                    setErrors((prev) => ({ ...prev, pin: undefined }));
+                  }
+                }}
+                onFocusScroll={handleFocusScroll}
+                showPin={showPin}
+                onToggleShow={() => setShowPin((prev) => !prev)}
+                error={errors.pin}
+              />
+
+              <div className="pt-3">
+                <button
+                  type="submit"
+                  className="h-[56px] w-full rounded-[4px] bg-white px-6 text-xs font-bold uppercase tracking-[0.16em] text-black transition-all duration-150 hover:bg-[#E5E5EA] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+                >
+                  Criar conta
+                </button>
+              </div>
+            </motion.form>
+          )}
+
+          {stage === 'connecting' && activeAccount && (
+            <ConnectingScreen
+              key="connecting-screen"
+              username={activeAccount.username}
+              onComplete={() => setStage('confirmed')}
+            />
+          )}
+
+          {stage === 'confirmed' && activeAccount && (
+            <AccountConfirmedView
+              key="confirmed-screen"
+              account={activeAccount}
+              accounts={savedAccounts}
+              onSelectAccount={handleSelectAccount}
+              onDeleteAccount={handleDeleteAccount}
+              onNewRegistration={handleStartNewRegistration}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}
