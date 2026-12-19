@@ -73,6 +73,8 @@ export default function App() {
 
   const [savedAccounts, setSavedAccounts] = useState<AccountRecord[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   const cpfInputRef = useRef<HTMLInputElement | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -136,6 +138,40 @@ export default function App() {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setLoginError(null);
+
+    if (authMode === 'login') {
+      const cleanCpf = sanitizeDigits(cpf, 11);
+      const nextErrors: FormErrors = {};
+      if (cleanCpf.length !== 11) {
+        nextErrors.cpf = 'Informe um CPF válido com 11 dígitos.';
+      }
+      if (password.length !== 8) {
+        nextErrors.password = 'Informe a senha de 8 dígitos.';
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        return;
+      }
+
+      const matched = savedAccounts.find(
+        (acc) => sanitizeDigits(acc.cpf, 11) === cleanCpf && acc.password === password
+      );
+
+      if (!matched) {
+        setLoginError('CPF ou senha de 8 dígitos incorretos.');
+        return;
+      }
+
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+
+      persistAccounts(savedAccounts, matched.id);
+      setStage('connecting');
+      return;
+    }
+
     const validation = validateForm();
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
@@ -209,13 +245,15 @@ export default function App() {
               noValidate
               className="space-y-5"
             >
-              <header className="mb-6 flex items-start justify-between gap-3">
+              <header className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <h1 className="text-base font-semibold uppercase tracking-[0.14em] text-white">
-                    Criar conta
+                    {authMode === 'login' ? 'Entrar na conta' : 'Criar conta'}
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#8E8E93]">
-                    Insira suas credenciais para autenticação na rede.
+                    {authMode === 'login'
+                      ? 'Informe seu CPF e senha de 8 dígitos.'
+                      : 'Insira suas credenciais para autenticação na rede.'}
                   </p>
                 </div>
 
@@ -231,7 +269,42 @@ export default function App() {
                 )}
               </header>
 
-              {/* Nome de usuário */}
+              {/* Seletor Criar Conta / Já tenho conta */}
+              <div className="grid grid-cols-2 gap-2 rounded-[4px] border border-[#27272B] bg-[#09090B] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setErrors({});
+                    setLoginError(null);
+                  }}
+                  className={`min-h-[36px] rounded-[3px] text-[11px] font-bold uppercase tracking-[0.12em] transition-colors ${
+                    authMode === 'register'
+                      ? 'bg-white text-black'
+                      : 'text-[#8E8E93] hover:text-white'
+                  }`}
+                >
+                  Criar conta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setErrors({});
+                    setLoginError(null);
+                  }}
+                  className={`min-h-[36px] rounded-[3px] text-[11px] font-bold uppercase tracking-[0.12em] transition-colors ${
+                    authMode === 'login'
+                      ? 'bg-white text-black'
+                      : 'text-[#8E8E93] hover:text-white'
+                  }`}
+                >
+                  Já tenho conta
+                </button>
+              </div>
+
+              {/* Nome de usuário (apenas no cadastro) */}
+              {authMode === 'register' && (
               <div className="scroll-mt-6">
                 <label
                   htmlFor="nome-usuario"
@@ -274,6 +347,7 @@ export default function App() {
                   </p>
                 )}
               </div>
+              )}
 
               {/* CPF */}
               <div className="scroll-mt-6">
@@ -340,28 +414,36 @@ export default function App() {
                 error={errors.password}
               />
 
-              {/* Pin de 4 dígitos */}
-              <PinInput
-                firstInputRef={firstPinInputRef}
-                value={pin}
-                onChange={(val) => {
-                  setPin(val);
-                  if (errors.pin) {
-                    setErrors((prev) => ({ ...prev, pin: undefined }));
-                  }
-                }}
-                onFocusScroll={handleFocusScroll}
-                showPin={showPin}
-                onToggleShow={() => setShowPin((prev) => !prev)}
-                error={errors.pin}
-              />
+              {/* Pin de 4 dígitos (apenas no cadastro) */}
+              {authMode === 'register' && (
+                <PinInput
+                  firstInputRef={firstPinInputRef}
+                  value={pin}
+                  onChange={(val) => {
+                    setPin(val);
+                    if (errors.pin) {
+                      setErrors((prev) => ({ ...prev, pin: undefined }));
+                    }
+                  }}
+                  onFocusScroll={handleFocusScroll}
+                  showPin={showPin}
+                  onToggleShow={() => setShowPin((prev) => !prev)}
+                  error={errors.pin}
+                />
+              )}
+
+              {loginError && (
+                <p role="alert" className="text-xs text-[#F87171]">
+                  {loginError}
+                </p>
+              )}
 
               <div className="pt-3">
                 <button
                   type="submit"
                   className="h-[56px] w-full rounded-[4px] bg-white px-6 text-xs font-bold uppercase tracking-[0.16em] text-black transition-all duration-150 hover:bg-[#E5E5EA] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
                 >
-                  Criar conta
+                  {authMode === 'login' ? 'Entrar' : 'Criar conta'}
                 </button>
               </div>
             </motion.form>
